@@ -5,89 +5,73 @@ include 'koneksi.php';
 $error = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $identifier = $conn->real_escape_string($_POST['identifier']);
-    $password = md5($_POST['password']); // Masih pakai MD5 sesuai permintaan
+    $identifier = $_POST['identifier'];
+    $password_input = $_POST['password'];
 
-    // Langkah 1: Cek apakah input adalah NIK (harus 16 digit angka)
+    // Cek apakah identifier adalah NIK (16 digit angka)
     if (ctype_digit($identifier) && strlen($identifier) === 16) {
-        // Cari di tabel warga berdasarkan NIK
-        $query = "SELECT w.user_id, u.username, u.role, w.nik 
-                  FROM warga w
-                  JOIN users u ON w.user_id = u.id
-                  WHERE w.nik = ?";
-        
-        $stmt = $conn->prepare($query);
+        // Cari warga berdasarkan NIK
+        $stmt = $conn->prepare("SELECT u.id, u.username, u.password, u.role FROM users u JOIN warga w ON u.id = w.user_id WHERE w.nik = ?");
         $stmt->bind_param("s", $identifier);
         $stmt->execute();
         $result = $stmt->get_result();
 
         if ($result->num_rows === 1) {
             $user = $result->fetch_assoc();
+            // Verifikasi password menggunakan password_verify
+            if (password_verify($password_input, $user['password'])) {
+                // Set session
+                $_SESSION['user_id'] = $user['id'];
+                $_SESSION['username'] = $user['username'];
+                $_SESSION['role'] = $user['role'];
 
-            // Verifikasi password
-            $check_user = $conn->query("SELECT * FROM users WHERE id = {$user['user_id']} AND password = '$password'");
-            if ($check_user->num_rows === 1) {
-                $userData = $check_user->fetch_assoc();
+                // Ambil data warga tambahan
+                $warga_stmt = $conn->prepare("SELECT * FROM warga WHERE user_id = ?");
+                $warga_stmt->bind_param("i", $user['id']);
+                $warga_stmt->execute();
+                $warga_data = $warga_stmt->get_result()->fetch_assoc();
 
-                // Simpan data sesi
-                $_SESSION['user_id'] = $userData['id'];
-                $_SESSION['username'] = $userData['username'];
-                $_SESSION['role'] = $userData['role'];
-
-                // Ambil tambahan data warga
-                $warga_data = $conn->query("SELECT * FROM warga WHERE nik = '{$user['nik']}'")->fetch_assoc();
-                if ($warga_data) {
+                if($warga_data) {
                     $_SESSION['nik'] = $warga_data['nik'];
                     $_SESSION['nama_lengkap'] = $warga_data['nama_lengkap'];
-                    $_SESSION['alamat'] = $warga_data['alamat'];
-                    $_SESSION['jumlah_tanggungan'] = $warga_data['jumlah_tanggungan'];
                 }
 
                 header("Location: warga.php");
                 exit();
-            } else {
-                $error = "❌ Password salah.";
             }
         }
     }
 
-    // Langkah 2: Jika bukan NIK atau gagal, cek ke tabel users sebagai admin/petugas
-    $stmt = $conn->prepare("SELECT id, username, role FROM users WHERE username = ? AND password = ?");
-    $stmt->bind_param("ss", $identifier, $password);
+    // Jika bukan NIK atau login sebagai warga gagal, coba sebagai admin/petugas
+    // Cari sebagai admin/petugas berdasarkan username
+    $stmt = $conn->prepare("SELECT id, username, password, role FROM users WHERE username = ?");
+    $stmt->bind_param("s", $identifier);
     $stmt->execute();
     $result = $stmt->get_result();
 
     if ($result->num_rows === 1) {
         $user = $result->fetch_assoc();
+        if (password_verify($password_input, $user['password'])) {
+            $_SESSION['user_id'] = $user['id'];
+            $_SESSION['username'] = $user['username'];
+            $_SESSION['role'] = $user['role'];
 
-        // Simpan dasar sesi
-        $_SESSION['user_id'] = $user['id'];
-        $_SESSION['username'] = $user['username'];
-        $_SESSION['role'] = $user['role'];
-
-        // Redirect berdasarkan role
-        if ($user['role'] === 'admin') {
-            header("Location: dashboard_admin.php");
-        } elseif ($user['role'] === 'petugas') {
-            header("Location: dashboard_petugas.php");
+            if ($user['role'] === 'admin') {
+                header("Location: dashboard_admin.php");
+            } elseif ($user['role'] === 'petugas') {
+                header("Location: dashboard_petugas.php");
+            }
+            exit();
         }
-
-        exit();
-    } else {
-        $error = "❌ NIK/Username atau password salah.";
     }
 
-    $stmt->close();
+    // Jika semua pengecekan gagal
+    $error = "❌ NIK/Username atau password salah.";
+    if (isset($stmt)) {
+        $stmt->close();
+    }
 }
 ?>
-
-
-
-
-
-
-
-
 <!DOCTYPE html>
 <html lang="id">
 <head>

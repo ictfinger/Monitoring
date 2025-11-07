@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Website Status Monitor</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 20px;
+        }
+        h1 {
+            text-align: center;
+        }
+        #status-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .status-card {
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px;
+            width: 300px;
+        }
+        .status-up {
+            background-color: #d4edda;
+        }
+        .status-down {
+            background-color: #f8d7da;
+        }
+    </style>
+</head>
+<body>
+    <h1>Website Status Monitor</h1>
+    <div id="status-container"></div>
+
+    <script>
+        fetch('/status')
+            .then(response => response.json())
+            .then(data => {
+                const statusContainer = document.getElementById('status-container');
+                data.forEach(website => {
+                    const card = document.createElement('div');
+                    card.classList.add('status-card');
+                    card.classList.add(website.status === 'Up' ? 'status-up' : 'status-down');
+                    card.innerHTML = `
+                        <strong>${website.url}</strong>: ${website.status}
+                    `;
+                    statusContainer.appendChild(card);
+                });
+            });
+    </script>
+</body>
+</html>
